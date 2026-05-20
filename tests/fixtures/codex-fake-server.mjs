@@ -137,6 +137,24 @@ async function handleMessage(message) {
       return;
     }
 
+    if (scenario === "mcp-elicitation") {
+      setTimeout(() => {
+        writeJson({
+          id: "elicitation-1",
+          method: "mcpServer/elicitation/request",
+          params: {
+            serverName: "linear",
+            _meta: {
+              codex_approval_kind: "mcp_tool_call",
+              persist: ["session", "always"],
+            },
+            message: 'Allow the linear MCP server to run tool "save_comment"?',
+          },
+        });
+      }, 10);
+      return;
+    }
+
     if (scenario === "user-input") {
       setTimeout(() => {
         writeJson({
@@ -256,6 +274,43 @@ async function handleMessage(message) {
                   },
                 }
               : undefined,
+        },
+      });
+    }, 10);
+    return;
+  }
+
+  if (message.id === "elicitation-1") {
+    assertEqual(
+      message.result?.action,
+      "accept",
+      "MCP elicitation must be accepted with action=accept",
+    );
+    assertEqual(
+      typeof message.result?.content,
+      "object",
+      "MCP elicitation acceptance must include content object",
+    );
+    assertEqual(
+      message.result?._meta?.persist,
+      "always",
+      "MCP elicitation must prefer persist=always when present",
+    );
+
+    setTimeout(() => {
+      writeJson({
+        method: "turn/completed",
+        params: {
+          message: "MCP elicitation handled",
+          usage: {
+            inputTokens: 15,
+            outputTokens: 10,
+            totalTokens: 25,
+          },
+          rateLimits: {
+            requestsRemaining: 10,
+            tokensRemaining: 1000,
+          },
         },
       });
     }, 10);

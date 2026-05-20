@@ -170,6 +170,41 @@ describe("CodexAppServerClient", () => {
     await client.close();
   });
 
+  it("accepts MCP tool approval elicitation with the expected payload", async () => {
+    const workspace = await createWorkspace();
+    const events: CodexClientEvent[] = [];
+    const client = createClient("mcp-elicitation", workspace, events);
+
+    const result = await client.startSession({
+      prompt: "Handle MCP elicitation",
+      title: "ABC-123: Example",
+    });
+
+    expect(result).toMatchObject({
+      status: "completed",
+      message: "MCP elicitation handled",
+      usage: {
+        inputTokens: 15,
+        outputTokens: 10,
+        totalTokens: 25,
+      },
+      rateLimits: {
+        requestsRemaining: 10,
+        tokensRemaining: 1000,
+      },
+    });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        event: "approval_auto_approved",
+        raw: expect.objectContaining({
+          method: "mcpServer/elicitation/request",
+        }),
+      }),
+    );
+
+    await client.close();
+  });
+
   it("fails the turn when user-input-required is emitted through a compatible variant", async () => {
     const workspace = await createWorkspace();
     const events: CodexClientEvent[] = [];

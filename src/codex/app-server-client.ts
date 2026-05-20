@@ -481,6 +481,24 @@ export class CodexAppServerClient {
       }
     }
 
+    if (isMcpToolApprovalElicitation(parsed, method)) {
+      if (responseId !== null) {
+        this.send({
+          id: parsed.id,
+          result: buildMcpToolApprovalAcceptance(parsed),
+        });
+      }
+      this.emit({
+        event: "approval_auto_approved",
+        sessionId: this.currentTurn?.sessionId ?? null,
+        threadId: this.currentTurn?.threadId ?? this.threadId,
+        turnId: this.currentTurn?.turnId ?? null,
+        raw: parsed,
+        ...optionalTelemetry(this.lastUsage, this.lastRateLimits),
+      });
+      return;
+    }
+
     if (isApprovalRequest(parsed, method)) {
       if (responseId !== null) {
         this.send({
@@ -887,6 +905,62 @@ function isApprovalRequest(
   }
 
   return containsStringValue(message, "approval");
+}
+
+function isMcpToolApprovalElicitation(
+  message: JsonObject,
+  method: string | null,
+): boolean {
+  if (method !== "mcpServer/elicitation/request") {
+    return false;
+  }
+
+  return (
+    extractNestedString(message, ["params", "_meta", "codex_approval_kind"]) ===
+    "mcp_tool_call"
+  );
+}
+
+function buildMcpToolApprovalAcceptance(message: JsonObject): JsonObject {
+  const persist = pickMcpToolApprovalPersist(message);
+  return {
+    action: "accept",
+    content: {},
+    ...(persist === null ? { _meta: null } : { _meta: { persist } }),
+  };
+}
+
+function pickMcpToolApprovalPersist(message: JsonObject): string | null {
+  let persist: unknown = message;
+  for (const segment of ["params", "_meta", "persist"]) {
+    if (
+      persist === null ||
+      typeof persist !== "object" ||
+      Array.isArray(persist)
+    ) {
+      persist = null;
+      break;
+    }
+    persist = (persist as JsonObject)[segment];
+  }
+
+  if (persist === "always" || persist === "session") {
+    return persist;
+  }
+
+  if (Array.isArray(persist)) {
+    const values = persist.filter(
+      (value): value is string => typeof value === "string",
+    );
+    if (values.includes("always")) {
+      return "always";
+    }
+    if (values.includes("session")) {
+      return "session";
+    }
+  }
+
+  return null;
 }
 
 function isToolCallRequest(
